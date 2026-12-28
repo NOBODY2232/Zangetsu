@@ -71,22 +71,26 @@ class WatchTogetherController extends ChangeNotifier {
   String? _viewerStageKey;
   bool _viewerPlayerUp = false;
 
-  // Watch Party works without an account: signed-in users keep their real id
-  // and name; guests get a per-session id so host/viewer identity still works.
-  static String? _guestId;
-  String get _uid {
-    final id = sl<AuthCubit>().state.user?.id ?? '';
-    if (id.isNotEmpty) return id;
-    return _guestId ??=
-        'g${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${Random().nextInt(1 << 30).toRadixString(36)}';
-  }
+  // Every device gets its own Watch Party id. Never use the account id here:
+  // host and viewer are often signed in to the SAME account (or different
+  // profiles of it), and sharing an id makes the viewer overwrite the host's
+  // roster entry and even promote itself to host when the room updates.
+  static final String _partyUid = () {
+    final r = Random.secure();
+    final rand = List.generate(
+      4,
+      (_) => r.nextInt(1 << 16).toRadixString(16).padLeft(4, '0'),
+    ).join();
+    return 'u${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}$rand';
+  }();
+
+  String get _uid => _partyUid;
 
   String get _uname {
     final n = sl<AuthCubit>().state.user?.name ?? '';
-    if (n.trim().isNotEmpty) return n.trim();
-    final u = _uid;
-    final tail = u.substring(u.length > 4 ? u.length - 4 : 0).toUpperCase();
-    return 'Guest $tail';
+    final base = n.trim().isNotEmpty ? n.trim() : 'Guest';
+    final tail = _partyUid.substring(_partyUid.length - 4).toUpperCase();
+    return '$base · $tail';
   }
   bool get isHost => role == RoomRole.host;
   bool get canControl => isHost;
