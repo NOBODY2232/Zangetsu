@@ -1,5 +1,6 @@
 // lib/features/watch_together/watch_together_controller.dart
 import 'dart:async';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import '../auth/auth_cubit.dart';
 import '../../core/di/injector.dart';
@@ -70,8 +71,23 @@ class WatchTogetherController extends ChangeNotifier {
   String? _viewerStageKey;
   bool _viewerPlayerUp = false;
 
-  String get _uid => sl<AuthCubit>().state.user?.id ?? '';
-  String get _uname => sl<AuthCubit>().state.user?.name ?? 'Guest';
+  // Watch Party works without an account: signed-in users keep their real id
+  // and name; guests get a per-session id so host/viewer identity still works.
+  static String? _guestId;
+  String get _uid {
+    final id = sl<AuthCubit>().state.user?.id ?? '';
+    if (id.isNotEmpty) return id;
+    return _guestId ??=
+        'g${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${Random().nextInt(1 << 30).toRadixString(36)}';
+  }
+
+  String get _uname {
+    final n = sl<AuthCubit>().state.user?.name ?? '';
+    if (n.trim().isNotEmpty) return n.trim();
+    final u = _uid;
+    final tail = u.substring(u.length > 4 ? u.length - 4 : 0).toUpperCase();
+    return 'Guest $tail';
+  }
   bool get isHost => role == RoomRole.host;
   bool get canControl => isHost;
   int get _now => DateTime.now().millisecondsSinceEpoch;

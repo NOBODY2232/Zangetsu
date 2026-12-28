@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 import '../../../core/ui/floating_glass_header.dart';
 import '../../../core/di/injector.dart';
-import '../../auth/auth_cubit.dart';
 import '../model/room_state.dart';
 import '../watch_together_controller.dart';
 import 'host_choosing_screen.dart';
@@ -28,24 +27,10 @@ class _WatchPartyLobbyScreenState extends State<WatchPartyLobbyScreen> {
   // ("Creating…") and blocks double-taps so the user knows it's working.
   bool _busy = false;
 
-  // ── helpers ──────────────────────────────────────────────────────────────
-
-  bool _isLoggedIn() => sl<AuthCubit>().state.user != null;
-
-  void _showNotLoggedIn() {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(context.l10n.signInToUseWatchParty)));
-  }
-
   // ── Create ────────────────────────────────────────────────────────────────
 
   Future<void> _onCreate() async {
     if (_busy) return;
-    if (!_isLoggedIn()) {
-      _showNotLoggedIn();
-      return;
-    }
 
     final controller = sl<WatchTogetherController>();
     final messenger = ScaffoldMessenger.of(context);
@@ -105,10 +90,6 @@ class _WatchPartyLobbyScreenState extends State<WatchPartyLobbyScreen> {
 
   Future<void> _onJoin() async {
     if (_busy) return;
-    if (!_isLoggedIn()) {
-      _showNotLoggedIn();
-      return;
-    }
 
     final code = await _askCode(context);
     if (code == null || code.trim().isEmpty) return;
@@ -117,7 +98,17 @@ class _WatchPartyLobbyScreenState extends State<WatchPartyLobbyScreen> {
     final controller = sl<WatchTogetherController>();
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
-    final ok = await controller.join(code.trim().toUpperCase());
+    bool ok = false;
+    try {
+      ok = await controller.join(code.trim().toUpperCase());
+    } catch (e) {
+      debugPrint('[watch-party] join failed: $e');
+      if (mounted) setState(() => _busy = false);
+      messenger.showSnackBar(
+        SnackBar(content: Text("Couldn't join party: $e")),
+      );
+      return;
+    }
     if (!mounted) return;
     setState(() => _busy = false);
 

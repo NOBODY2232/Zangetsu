@@ -948,12 +948,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         subtitle: l10n.watchPartySubtitle,
         keywords: 'watch party together',
         onTapContext: (rowContext) {
-          if (sl<AuthCubit>().state.user == null) {
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(SnackBar(content: Text(l10n.signInToWatchTogether)));
-            return;
-          }
           _push(
             const WatchPartyLobbyScreen(),
             originRect: _originFor(rowContext),

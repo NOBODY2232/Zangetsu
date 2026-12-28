@@ -94,6 +94,10 @@ dependencies:
   # AES-256-CTR for decrypting source lists from providers (e.g. AllAnime).
   pointycastle: ^3.9.1
 
+  # Watch Party transport: lightweight MQTT over WebSocket to a public broker,
+  # so sync works without the app's Supabase project or a login.
+  mqtt_client: ^10.14.0
+
   # Video engine for Android and iOS: libmpv, shipped inside the plugin
   # (see lib/features/player/engine).
   spyou_mpv:

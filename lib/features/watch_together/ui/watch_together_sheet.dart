@@ -74,7 +74,17 @@ Future<void> promptJoinWatchParty(BuildContext context) async {
 Future<void> joinWatchPartyByCode(BuildContext context, String code) async {
   final upper = code.trim().toUpperCase();
   if (upper.isEmpty) return;
-  final room = await sl<WatchRoomService>().getRoom(upper);
+  RoomState? room;
+  try {
+    room = await sl<WatchRoomService>().getRoom(upper);
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Couldn't join party: $e")),
+      );
+    }
+    return;
+  }
   if (!context.mounted) return;
   if (room == null || room.status == 'ended') {
     ScaffoldMessenger.of(context).showSnackBar(
