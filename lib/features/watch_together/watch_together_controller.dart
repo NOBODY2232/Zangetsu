@@ -10,7 +10,7 @@ import 'ui/party_player_route.dart';
 import 'watch_room_service.dart';
 
 class WatchTogetherController extends ChangeNotifier {
-  static const bool isEnabled = false;
+  static const bool isEnabled = true;
 
   WatchTogetherController(this._svc);
   final WatchRoomService _svc;

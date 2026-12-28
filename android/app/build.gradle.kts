@@ -69,7 +69,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        resValue("string", "app_name", if (isNightly) "Zangetsu Nightly" else "Zangetsu")
+        resValue("string", "app_name", if (isNightly) "Zangetsu Party" else "Zangetsu")
         if (noDiscord) {
             externalNativeBuild {
                 cmake {
