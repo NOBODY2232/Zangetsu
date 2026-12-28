@@ -373,6 +373,17 @@ class WatchTogetherController extends ChangeNotifier {
     if (r != null && !isHost) _followHost(r);
   }
 
+  /// Re-applies the current room state to the bound player. Called by a
+  /// viewer's player once its episode has actually opened: the state emitted
+  /// while the viewer was still loading had no player to apply to, and a host
+  /// sitting paused sends no heartbeats, so without this the viewer could
+  /// stay at the pre-join position/playing state until the host touches play.
+  void reapplyCurrent() {
+    final r = room;
+    if (r == null || isHost) return;
+    _applyRoom(r);
+  }
+
   Future<void> leave() async {
     final code = room?.code;
     if (code != null && isHost) {

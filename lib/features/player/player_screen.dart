@@ -430,11 +430,18 @@ class PlayerScreen extends StatefulWidget {
         playerOverride ?? sl<PlaybackPrefs>().externalPlayerPackage,
       ),
     );
+    // Watch Party: the room sync hooks live in this in-app Flutter player and
+    // it must never hand off to the native/engine-fallback host (which would
+    // render nothing once the party forces the in-app route). Skip that host
+    // for any party launch.
+    final inParty =
+        sl<WatchTogetherController>().room != null || joinRoomCode != null;
     // Not gated on autoPlayerFallback: a torrent must yield native→mpv even
     // with the toggle off (see tryOtherPlayer), and only this host actually
     // performs the swap via onEngineChange. Without it that handoff silently
     // no-ops — the native player closes and nothing replaces it.
-    if (engineFallback == null &&
+    if (!inParty &&
+        engineFallback == null &&
         Platform.isAndroid &&
         !sl<AppMode>().isTv &&
         (preferred.isEmpty || preferred == PlaybackPrefs.androidPlayerId)) {
@@ -562,7 +569,14 @@ class _PlayerScreenState extends State<PlayerScreen>
     widget.initialSource,
     widget.playerOverride ?? sl<PlaybackPrefs>().externalPlayerPackage,
   );
-  String get _chosenPlayer => routedPlayer(_rawPlayer);
+
+  /// A Watch Party launch (host already in a room, or joining by code) always
+  /// plays in this in-app Flutter player; see [_startLocalPlayback]. Treating
+  /// the routed choice as empty makes the build take the Flutter watch-page
+  /// path instead of the native-player short-circuits (which return an empty
+  /// box / branded loader — the "audio only / stuck Loading…" party bug).
+  bool get _inParty => _room.room != null || widget.joinRoomCode != null;
+  String get _chosenPlayer => _inParty ? '' : routedPlayer(_rawPlayer);
 
   /// The "mpv" choice on an Android phone: the native screen, with mpv inside.
   bool get _nativeMpv => isNativeMpvChoice(_rawPlayer);
@@ -586,6 +600,16 @@ class _PlayerScreenState extends State<PlayerScreen>
   // Stored so we can remove it in dispose() — the singleton outlives this screen.
   late final VoidCallback _roomListener;
   bool _attached = false; // true only after _wireRoom() runs
+  bool _roomStateApplied = false;
+
+  /// Viewer only: the room state pushed while this screen was still loading
+  /// had no player bound, so apply the host's current state once the first
+  /// file is actually open (width > 0 or playing). Host: no-op.
+  void _applyInitialRoomStateOnce() {
+    if (_roomStateApplied || !_attached) return;
+    _roomStateApplied = true;
+    _room.reapplyCurrent();
+  }
 
   // Position sampled down to whole seconds. The always-mounted Skip / Next-episode
   // pills only care about second-granularity, but the raw position stream fires
@@ -850,11 +874,10 @@ class _PlayerScreenState extends State<PlayerScreen>
     // phones) has none, so a party — host or viewer/auto-join — always plays
     // in-app; otherwise the room would stay in 'lobby' forever and the viewer
     // would wait on "Host is choosing…" while the host's native player runs.
-    final inParty = _room.room != null || widget.joinRoomCode != null;
     // Routed through resolvePhonePlayerRoute (unit-tested): the external
     // branch matches any non-empty id, so the native choice must never fall
     // through into it — that pops straight back to Detail.
-    switch (inParty
+    switch (_inParty
         ? PhonePlayerRoute.inApp
         : resolvePhonePlayerRoute(
             isAndroid: Platform.isAndroid,
@@ -2347,7 +2370,10 @@ class _PlayerScreenState extends State<PlayerScreen>
     // Bind the wake-lock to playback now that the player exists: on while
     // playing/buffering, released on pause. Set up here (not _initInApp) because
     // _c isn't built until this point.
-    _playingSub = _c.player.stream.playing.listen((_) => _syncWakelock());
+    _playingSub = _c.player.stream.playing.listen((playing) {
+      _syncWakelock();
+      if (playing) _applyInitialRoomStateOnce();
+    });
     _c.onUserSeek = _triggerSeekAmbientSample;
     unawaited(
       _c.player.firstFrame.then((_) {
@@ -2356,6 +2382,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     );
     _guideSub = _c.player.stream.width.listen((w) {
       if ((w ?? 0) > 0) {
+        _applyInitialRoomStateOnce();
         _maybeShowGuide();
         if (_ambientFirstFrameEp != _c.state.currentIndex) {
           _ambientFirstFrameEp = _c.state.currentIndex;
@@ -2478,7 +2505,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   ///    transient failure message (provider-side issue, not a missing source).
   void _failJoinOrPop() {
     if (widget.joinRoomCode != null) {
-      final sourceInstalled = sl<SourceRepository>().hasSource(widget.sourceId);
+      final sourceInstalled = sl.isRegistered<CatalogueRepository>()
+          ? sl<CatalogueRepository>().hasSource(widget.sourceId)
+          : sl<SourceRepository>().hasSource(widget.sourceId);
       setState(
         () => _loadError = sourceInstalled
             ? "Couldn't load this show right now.\n\n"
