@@ -233,7 +233,7 @@ class _WatchPartyLobbyScreenState extends State<WatchPartyLobbyScreen> {
                 ),
                 const SizedBox(height: 24),
                 Text(
-                  'Party build 6b · duplex sync + diag',
+                  'Party build 7 · utf8 fix',
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.3),
                     fontSize: 11,

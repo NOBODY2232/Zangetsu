@@ -179,7 +179,10 @@ class WatchRoomService {
       _rx++;
       String text;
       try {
-        text = MqttPublishPayload.bytesToStringAsString(payload.payload.message);
+        // Decode ourselves with allowMalformed so a peer's legacy/broken
+        // encoding can never silently blank a whole room state message
+        // (mqtt_client's own decoder returns '' on invalid UTF-8).
+        text = utf8.decode(payload.payload.message.toList(), allowMalformed: true);
       } catch (_) {
         continue;
       }
@@ -194,7 +197,14 @@ class WatchRoomService {
       return false;
     }
     try {
-      final builder = MqttClientPayloadBuilder()..addString(payload);
+      // CRITICAL: addString() in mqtt_client writes raw UTF-16 code units (a
+      // broken mix of Latin-1 bytes and 2-byte halves), NOT UTF-8. Any non-ASCII
+      // character (our roster names contain "·", chat has emoji, show titles
+      // have accents) produced invalid UTF-8 on the wire; every receiving app
+      // then failed utf8.decode and silently dropped the message — which made
+      // joins time out ("Room not found") and rosters stay empty. Always send
+      // real UTF-8 bytes.
+      final builder = MqttClientPayloadBuilder()..addUTF8String(payload);
       c.publishMessage(topic, MqttQos.atLeastOnce, builder.payload!, retain: retain);
       _tx++;
       return true;
