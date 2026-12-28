@@ -47,7 +47,18 @@ class WatchTogetherController extends ChangeNotifier {
     this.localPosition = localPosition;
     this.onApplyRemote = onApplyRemote;
     this.onEpisodeChange = onEpisodeChange;
-    if (isHost) _writeHost(extra: {'mode': 'playing', ...?content});
+    if (isHost) {
+      // Opening a player means the host has started playback. Seed the room as
+      // playing at the live position so viewers follow immediately and the 4s
+      // heartbeat starts. Without this, `playing` stayed false until the host
+      // tapped pause/play, so no heartbeat was sent and the viewer sat paused
+      // at 0:00 even after the show opened.
+      _writeHost(
+        playing: true,
+        positionMs: localPosition().inMilliseconds,
+        extra: {'mode': 'playing', ...?content},
+      );
+    }
   }
 
   /// Unbind on player close. Host returns the room to the lobby (idle) state.
