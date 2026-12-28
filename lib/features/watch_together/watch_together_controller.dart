@@ -107,9 +107,11 @@ class WatchTogetherController extends ChangeNotifier {
     await _enter(created.code);
   }
 
-  Future<bool> join(String code) async {
+  Future<bool> join(String rawCode) async {
     if (!isEnabled) return false;
     if (room != null) return false;
+    final code = normalizeRoomCode(rawCode);
+    if (code.isEmpty) return false;
     final r = await _svc.getRoom(code);
     if (r == null || r.status == 'ended') return false;
     room = r;
@@ -267,19 +269,13 @@ class WatchTogetherController extends ChangeNotifier {
 
   // ---- migration ----
   void _maybePromoteSelf() {
-    final r = room; if (r == null || isHost) return;
-    // Presence (not a lastSeenAt beat) is now the liveness signal: a crashed
-    // or closed host is untracked by the Realtime socket and vanishes from
-    // the roster, so absence IS staleness — no periodic re-upsert needed.
-    final hostStale = !participants.any((p) => p.userId == r.hostId);
-    if (!hostStale) return;
-    final successor = electSuccessor(participants, leavingHostId: r.hostId, nowMs: _now);
-    if (successor == _uid) {
-      role = RoomRole.host;
-      _startHostBeat();
-      _writeHost(extra: {'hostId': _uid, 'hostName': _uname});
-      notifyListeners();
-    }
+    // Automatic host election is intentionally disabled. A viewer only has
+    // the room's participant roster to go on, and a host whose phone briefly
+    // backgrounds Zangetsu (switching to WhatsApp, screen off, etc.) stops
+    // refreshing its roster entry. Electing a new host on that absence made
+    // the viewer overwrite the room with itself as host and demote the real
+    // host mid-session. Host changes now happen only explicitly: the host
+    // leaving hands off via updateRoom, or the host taps "give remote".
   }
 
   // ---- control handoff ----

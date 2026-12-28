@@ -88,12 +88,14 @@ class PartyBar extends StatelessWidget {
   }
 
   Future<void> _copyInvite(String code) async {
-    await Clipboard.setData(ClipboardData(text: 'zangetsu://room/$code'));
+    // Copy the bare 6-character code: the join dialog takes a code, and older
+    // builds can't parse a zangetsu:// link. Still readable as "code: ABC234".
+    await Clipboard.setData(ClipboardData(text: code));
     final ctx = rootNavigatorKey.currentState?.overlay?.context;
     if (ctx == null) return;
     rootMessengerKey.currentState?.showSnackBar(
       SnackBar(
-        content: Text(ctx.l10n.inviteCopied),
+        content: Text('Party code copied: $code'),
         duration: const Duration(seconds: 2),
       ),
     );

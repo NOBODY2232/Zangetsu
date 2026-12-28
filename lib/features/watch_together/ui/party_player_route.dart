@@ -40,7 +40,10 @@ MaterialPageRoute<dynamic> buildPartyPlayerRoute(RoomState room) {
         showUrl: room.showUrl,
         category: room.category,
         malId: room.malId,
-        // joinRoomCode intentionally omitted — join already happened.
+        // Already joined, so PlayerScreen's auto-join is a no-op; passing the
+        // code enables its "couldn't resolve the room's source" error screen
+        // instead of silently popping back when the viewer lacks the source.
+        joinRoomCode: room.code,
       ),
     ),
   );

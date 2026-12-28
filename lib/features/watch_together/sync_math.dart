@@ -32,6 +32,23 @@ String? electSuccessor(List<RoomParticipant> participants,
   return candidates.isEmpty ? null : candidates.first.userId;
 }
 
+/// Extracts a room code from whatever the user pasted: a plain code
+/// (`ABC234`), an invite link (`zangetsu://room/ABC234`) or any text that
+/// contains the link. Returns '' when nothing code-shaped is found.
+String normalizeRoomCode(String raw) {
+  final trimmed = raw.trim().toUpperCase();
+  if (trimmed.isEmpty) return '';
+  // Invite link: take the path segment after `room/`.
+  final link = RegExp(r'ROOM/([A-Z0-9]{4,10})').firstMatch(trimmed);
+  if (link != null) return link.group(1)!;
+  // Otherwise accept a bare code (allow spaces/dashes users type by mistake).
+  final cleaned = trimmed.replaceAll(RegExp(r'[^A-Z0-9]'), '');
+  if (cleaned.length >= 4 && cleaned.length <= 10) return cleaned;
+  // Last resort: a standalone 6-char code somewhere in pasted text.
+  final loose = RegExp(r'\b([A-Z0-9]{6})\b').firstMatch(trimmed);
+  return loose?.group(1) ?? '';
+}
+
 String generateRoomCode(int seed) {
   // Use dart:math Random for a well-distributed code over the FULL 32^6 (~1B)
   // space. The old hand-rolled LCG took the LOW 5 bits (`x % 32`), which for an

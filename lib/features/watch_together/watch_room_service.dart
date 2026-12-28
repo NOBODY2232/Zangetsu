@@ -86,6 +86,16 @@ class WatchRoomService {
     }
   }
 
+  /// Starts a reconnect attempt if the socket is down, without awaiting it.
+  void _kickConnection() {
+    if (_connecting != null) return;
+    final c = _client;
+    if (c != null && c.connectionStatus?.state == MqttConnectionState.connected) {
+      return;
+    }
+    unawaited(_ensureConnected().catchError((_) {}));
+  }
+
   Future<void> _doConnect() async {
     // Drop any half-dead client from a previous attempt.
     await _teardownClient();
@@ -202,8 +212,26 @@ class WatchRoomService {
         _publish('${_base(code)}/p/${p.userId}', jsonEncode(fresh.toMap()), retain: true);
       });
       _tickTimers[code] = Timer.periodic(_tickEvery, (_) {
-        if (!_subscribed.contains(code)) {
+        final c = _client;
+        final connected =
+            c != null && c.connectionStatus?.state == MqttConnectionState.connected;
+        if (!connected) {
+          // The socket died (backgrounded phone, network switch, broker idle
+          // timeout). Drop every cached subscription mark so a fresh client
+          // re-subscribes the whole room, and kick a reconnect now instead of
+          // waiting for the next user action — otherwise the host silently
+          // stops publishing and the viewer sits on "Host is choosing…".
+          _subscribed.clear();
+          _kickConnection();
+        } else if (!_subscribed.contains(code)) {
           unawaited(_subscribeCode(code));
+        }
+        // Re-assert our roster entry (cheap retained publish) so a reconnect
+        // or a lost retained message can never leave us invisible.
+        final me = _me[code];
+        if (me != null) {
+          final fresh = me.copyWith(lastSeenAt: DateTime.now().millisecondsSinceEpoch);
+          _publish('${_base(code)}/p/${me.userId}', jsonEncode(fresh.toMap()), retain: true);
         }
         _partCtrl[code]?.add(null);
       });
@@ -427,11 +455,17 @@ class WatchRoomService {
   }
 
   /// Returns the room for [code], or null if it does not exist.
-  Future<RoomState?> getRoom(String code) async {
-    code = code.trim().toUpperCase();
+  Future<RoomState?> getRoom(String rawCode) async {
+    final code = normalizeRoomCode(rawCode);
+    if (code.isEmpty) return null;
     await _ensureConnected();
     if (_watched.contains(code)) return _lastRoom[code];
-    final st = await _probeRoom(code, const Duration(milliseconds: 2200));
+    // Keep the initial probe quick but give a slow public-broker round trip a
+    // second chance before telling the user the room doesn't exist.
+    var st = await _probeRoom(code, const Duration(milliseconds: 1800));
+    if (st == null) {
+      st = await _probeRoom(code, const Duration(milliseconds: 2500));
+    }
     return st;
   }
 

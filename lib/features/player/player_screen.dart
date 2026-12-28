@@ -845,15 +845,23 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// Picks the phone player route, closes any docked player and starts
   /// playback here. Shared by initState and the remote 'Watch on this phone'.
   void _startLocalPlayback() {
+    // Watch Party: the room sync hooks live in this in-app Flutter player.
+    // The native Android player (zangetsu.android.player, the default on
+    // phones) has none, so a party — host or viewer/auto-join — always plays
+    // in-app; otherwise the room would stay in 'lobby' forever and the viewer
+    // would wait on "Host is choosing…" while the host's native player runs.
+    final inParty = _room.room != null || widget.joinRoomCode != null;
     // Routed through resolvePhonePlayerRoute (unit-tested): the external
     // branch matches any non-empty id, so the native choice must never fall
     // through into it — that pops straight back to Detail.
-    switch (resolvePhonePlayerRoute(
-      isAndroid: Platform.isAndroid,
-      chosenPlayer: _chosenPlayer,
-      initialSource: widget.initialSource,
-      nativeMpv: _nativeMpv,
-    )) {
+    switch (inParty
+        ? PhonePlayerRoute.inApp
+        : resolvePhonePlayerRoute(
+            isAndroid: Platform.isAndroid,
+            chosenPlayer: _chosenPlayer,
+            initialSource: widget.initialSource,
+            nativeMpv: _nativeMpv,
+          )) {
       case PhonePlayerRoute.exo:
         _launchExoThenPop();
         return;
@@ -2405,6 +2413,10 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   void _wireRoom(WatchTogetherController room) {
     if (!WatchTogetherController.isEnabled) return;
+    // Apply the current role right away: on the host, play/pause/seek events
+    // fire before the next room notification, and on the viewer the lock must
+    // be active from the first frame.
+    _c.roomRole = room.role;
     _roomListener = () {
       _c.roomRole = room.role;
       if (mounted) setState(() {});

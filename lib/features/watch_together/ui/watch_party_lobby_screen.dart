@@ -231,6 +231,14 @@ class _WatchPartyLobbyScreenState extends State<WatchPartyLobbyScreen> {
                     onPressed: _busy ? null : _onJoin,
                   ),
                 ),
+                const SizedBox(height: 24),
+                Text(
+                  'Party build 5 · in-app sync',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.3),
+                    fontSize: 11,
+                  ),
+                ),
               ],
             ),
           ),

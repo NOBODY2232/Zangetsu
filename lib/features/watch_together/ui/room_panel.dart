@@ -298,10 +298,10 @@ class RoomStrip extends StatelessWidget {
           const SizedBox(width: 4),
           GestureDetector(
             onTap: () {
-              Clipboard.setData(
-                  ClipboardData(text: 'zangetsu://room/${room.code}'));
-              ScaffoldMessenger.of(context)
-                  .showSnackBar(SnackBar(content: Text(context.l10n.inviteCopied)));
+              Clipboard.setData(ClipboardData(text: room.code));
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Party code copied: ${room.code}')),
+              );
             },
             child: const Icon(Icons.copy, size: 12, color: Colors.white54),
           ),

@@ -7,6 +7,7 @@ import '../../../core/repository/source_repository.dart';
 import '../../player/episode_player_route.dart';
 import '../../player/player_screen.dart';
 import '../model/room_state.dart';
+import '../sync_math.dart';
 import '../watch_room_service.dart';
 import '../watch_together_controller.dart';
 import '../../../l10n/l10n.dart';
@@ -71,8 +72,8 @@ Future<void> promptJoinWatchParty(BuildContext context) async {
 /// Fetch the room for [code] and launch a player for its show, auto-joining.
 /// Shows context.l10n.roomNotFound if it's missing/ended. The player handles a missing
 /// local source with a clear message (see PlayerScreen).
-Future<void> joinWatchPartyByCode(BuildContext context, String code) async {
-  final upper = code.trim().toUpperCase();
+Future<void> joinWatchPartyByCode(BuildContext context, String rawCode) async {
+  final upper = normalizeRoomCode(rawCode);
   if (upper.isEmpty) return;
   RoomState? room;
   try {
