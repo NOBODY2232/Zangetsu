@@ -174,6 +174,7 @@ class WatchRoomService {
   bool _publish(String topic, String payload, {bool retain = false}) {
     final c = _client;
     if (c == null || c.connectionStatus?.state != MqttConnectionState.connected) {
+      _kickConnection();
       return false;
     }
     try {
@@ -195,7 +196,13 @@ class WatchRoomService {
     final c = _client;
     if (c == null) return;
     final base = _base(code);
-    for (final t in ['$base/state', '$base/hb', '$base/p/+', '$base/chat']) {
+    for (final t in [
+      '$base/state',
+      '$base/hb',
+      '$base/p/+',
+      '$base/chat',
+      '$base/req',
+    ]) {
       try {
         c.subscribe(t, MqttQos.atLeastOnce);
       } catch (_) {}
@@ -257,7 +264,29 @@ class WatchRoomService {
       _onParticipant(code, suffix.substring(2), text);
     } else if (suffix == 'chat') {
       _onChat(code, text);
+    } else if (suffix == 'req') {
+      _onReq(code);
     }
+  }
+
+  /// A joiner is asking for this room's state (and the host's roster entry).
+  /// Only the host answers, by re-publishing the retained state row and its
+  /// own participant entry. This gives joiners a live request/response path
+  /// that does not depend on the broker delivering retained messages.
+  void _onReq(String code) {
+    final row = _rows[code];
+    final me = _me[code];
+    if (row == null || me == null) return;
+    if ('${row['host_key'] ?? ''}' != me.userId) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _publish(
+      '${_base(code)}/state',
+      jsonEncode({'row': row, 'at': now}),
+      retain: true,
+    );
+    final fresh = me.copyWith(lastSeenAt: now);
+    _me[code] = fresh;
+    _publish('${_base(code)}/p/${fresh.userId}', jsonEncode(fresh.toMap()), retain: true);
   }
 
   /// Estimates the host-to-local clock offset from a host timestamp and
@@ -460,13 +489,10 @@ class WatchRoomService {
     if (code.isEmpty) return null;
     await _ensureConnected();
     if (_watched.contains(code)) return _lastRoom[code];
-    // Keep the initial probe quick but give a slow public-broker round trip a
-    // second chance before telling the user the room doesn't exist.
-    var st = await _probeRoom(code, const Duration(milliseconds: 1800));
-    if (st == null) {
-      st = await _probeRoom(code, const Duration(milliseconds: 2500));
-    }
-    return st;
+    // One probe with several re-asks: retained state normally lands in a few
+    // hundred ms, and if the broker's retained delivery fails the live `req`
+    // handshake gets the host to re-publish.
+    return _probeRoom(code, const Duration(milliseconds: 5000));
   }
 
   /// Subscribes to a room's retained state for [timeout] and returns it if the
@@ -485,11 +511,24 @@ class WatchRoomService {
           c.subscribe('${_base(code)}/state', MqttQos.atLeastOnce);
         } catch (_) {}
       }
+      void ask() {
+        _publish('${_base(code)}/req', '{"from":"probe"}');
+      }
+      ask();
+      final reqTimer = Timer.periodic(const Duration(milliseconds: 1200), (t) {
+        if (got || t.tick > 3) {
+          t.cancel();
+          return;
+        }
+        ask();
+      });
       try {
         await waiter.future.timeout(timeout);
         got = true;
       } on TimeoutException {
         got = false;
+      } finally {
+        reqTimer.cancel();
       }
       return got ? _lastRoom[code] : null;
     } finally {
@@ -587,10 +626,16 @@ class WatchRoomService {
 
   /// Returns the current roster for room [code] (recent participants only).
   Future<List<RoomParticipant>> listParticipants(String code) async {
-    final map = _participants[code];
-    if (map == null) return const [];
-    final seen = _partSeen[code] ?? const <String, DateTime>{};
     final now = DateTime.now();
+    final map = _participants.putIfAbsent(code, () => {});
+    final seen = _partSeen.putIfAbsent(code, () => {});
+    // Always include ourselves, even if the broker never echoed our own
+    // retained participant entry back to us (so the host never sees 0 watching).
+    final self = _me[code];
+    if (self != null && self.state != 'left') {
+      map[self.userId] = self;
+      seen[self.userId] = now;
+    }
     return map.values.where((p) {
       final t = seen[p.userId];
       return t != null && now.difference(t) < _partStale && p.state != 'left';
@@ -657,7 +702,13 @@ class WatchRoomService {
     final c = _client;
     if (c != null) {
       final base = _base(code);
-      for (final t in ['$base/state', '$base/hb', '$base/p/+', '$base/chat']) {
+      for (final t in [
+        '$base/state',
+        '$base/hb',
+        '$base/p/+',
+        '$base/chat',
+        '$base/req',
+      ]) {
         try {
           c.unsubscribe(t);
         } catch (_) {}
