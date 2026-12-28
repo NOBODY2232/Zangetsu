@@ -38,6 +38,21 @@ class WatchRoomService {
   StreamSubscription<List<MqttReceivedMessage<MqttMessage>>>? _updatesSub;
   Future<void>? _connecting;
 
+  // Tiny diagnostics surfaced in the party bar so a screenshot shows whether
+  // the MQTT socket is up and how many live/retained messages we received.
+  int _rx = 0;
+  int _tx = 0;
+  int get rxCount => _rx;
+  bool get isConnected =>
+      _client?.connectionStatus?.state == MqttConnectionState.connected;
+  String get diag {
+    final st = _client?.connectionStatus?.state;
+    final link = st == MqttConnectionState.connected
+        ? 'on'
+        : (st == null ? 'off' : 'x');
+    return 'mqtt $link rx$_rx tx$_tx sub${_subscribed.length}';
+  }
+
   // Room state, keyed by code.
   final Map<String, Map<String, dynamic>> _rows = {};
   final Map<String, RoomState> _lastRoom = {};
@@ -161,6 +176,7 @@ class WatchRoomService {
     for (final received in msgs) {
       final payload = received.payload;
       if (payload is! MqttPublishMessage) continue;
+      _rx++;
       String text;
       try {
         text = MqttPublishPayload.bytesToStringAsString(payload.payload.message);
@@ -180,6 +196,7 @@ class WatchRoomService {
     try {
       final builder = MqttClientPayloadBuilder()..addString(payload);
       c.publishMessage(topic, MqttQos.atLeastOnce, builder.payload!, retain: retain);
+      _tx++;
       return true;
     } catch (_) {
       return false;

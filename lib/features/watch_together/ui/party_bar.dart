@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/di/injector.dart';
 import '../../../core/ui/global_messenger.dart';
+import '../watch_room_service.dart';
 import '../watch_together_controller.dart';
 import 'room_panel.dart';
 import '../../../l10n/l10n.dart';
@@ -27,6 +28,7 @@ class PartyBar extends StatelessWidget {
         final code = room.code;
         final count = controller.participants.length;
         final modeLabel = controller.mode == 'playing' ? 'Playing' : 'Choosing…';
+        final diag = sl<WatchRoomService>().diag;
 
         return Material(
           color: Colors.black87,
@@ -43,7 +45,7 @@ class PartyBar extends StatelessWidget {
                   // Leave button). The buttons keep a fixed, always-visible slot.
                   Expanded(
                     child: Text(
-                      '$roleLabel · $code · $count watching · $modeLabel',
+                      '$roleLabel · $code · $count watching · $modeLabel · $diag',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
