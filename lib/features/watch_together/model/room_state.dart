@@ -12,6 +12,7 @@ class RoomState extends Equatable {
     required this.positionMs, required this.playing, required this.rate,
     required this.updatedAt, required this.status,
     this.mode = 'lobby',
+    this.bufferingPeer,
   });
 
   final String code, hostId, hostName, hostAvatar, sourceId, sourceLabel;
@@ -22,6 +23,7 @@ class RoomState extends Equatable {
   final int positionMs, updatedAt;
   final bool playing;
   final double rate;
+  final String? bufferingPeer;
 
   Map<String, dynamic> toMap() => {
         'code': code, 'hostId': hostId, 'hostName': hostName,
@@ -31,6 +33,7 @@ class RoomState extends Equatable {
         'category': category, 'malId': malId, 'tmdbId': tmdbId,
         'positionMs': positionMs, 'playing': playing, 'rate': rate,
         'updatedAt': updatedAt, 'status': status, 'mode': mode,
+        'bufferingPeer': bufferingPeer,
       };
 
   static RoomState fromMap(Map m) => RoomState(
@@ -48,12 +51,14 @@ class RoomState extends Equatable {
         updatedAt: (m['updatedAt'] as num?)?.toInt() ?? 0,
         status: '${m['status'] ?? 'active'}',
         mode: '${m['mode'] ?? 'lobby'}',
+        bufferingPeer: m['bufferingPeer'] as String?,
       );
 
   RoomState copyWith({
     int? positionMs, bool? playing, double? rate, int? updatedAt, String? status,
     String? hostId, String? hostName, String? hostAvatar, String? episodeId,
     double? episodeNumber, String? episodeUrl, String? mode,
+    String? bufferingPeer,
   }) =>
       RoomState(
         code: code, hostId: hostId ?? this.hostId, hostName: hostName ?? this.hostName,
@@ -66,12 +71,13 @@ class RoomState extends Equatable {
         playing: playing ?? this.playing, rate: rate ?? this.rate,
         updatedAt: updatedAt ?? this.updatedAt, status: status ?? this.status,
         mode: mode ?? this.mode,
+        bufferingPeer: bufferingPeer ?? this.bufferingPeer,
       );
 
   @override
   List<Object?> get props => [code, hostId, hostName, hostAvatar, sourceId,
         sourceLabel, showUrl, showTitle, cover, episodeId, episodeNumber,
-        episodeUrl, category, malId, tmdbId, positionMs, playing, rate, updatedAt, status, mode];
+        episodeUrl, category, malId, tmdbId, positionMs, playing, rate, updatedAt, status, mode, bufferingPeer];
 }
 
 class RoomParticipant extends Equatable {

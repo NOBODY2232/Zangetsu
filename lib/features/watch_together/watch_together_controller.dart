@@ -59,6 +59,7 @@ class WatchTogetherController extends ChangeNotifier {
         extra: {'mode': 'playing', ...?content},
       );
     }
+    _startBufferingCheck();
   }
 
   /// Unbind on player close. Host returns the room to the lobby (idle) state.
@@ -66,6 +67,10 @@ class WatchTogetherController extends ChangeNotifier {
     localPosition = null;
     onApplyRemote = null;
     onEpisodeChange = null;
+    _bufferingCheck?.cancel();
+    _bufferingCheck = null;
+    _bufferingSince = null;
+    _bufferingPeerName = null;
     if (isHost && room != null) _writeHost(extra: {'mode': 'lobby'});
   }
 
@@ -81,6 +86,53 @@ class WatchTogetherController extends ChangeNotifier {
   // Viewer follow-navigation state (unused for the host).
   String? _viewerStageKey;
   bool _viewerPlayerUp = false;
+
+  // Network/buffering detection: while the room is playing, if this device's
+  // position falls more than 5s behind the host's expected position for a
+  // continuous 10s, this device is the one with the network issue. All
+  // devices then pause (playing:false + bufferingPeer name) and show
+  // "X facing network issue"; when the position catches up again, the flag
+  // is cleared and playback resumes together.
+  Timer? _bufferingCheck;
+  DateTime? _bufferingSince;
+  String? _bufferingPeerName;
+
+  String get _meName {
+    final n = sl<AuthCubit>().state.user?.name ?? '';
+    return n.trim().isNotEmpty ? n.trim() : 'this device';
+  }
+
+  void _startBufferingCheck() {
+    _bufferingCheck?.cancel();
+    _bufferingCheck = Timer.periodic(const Duration(seconds: 2), (_) {
+      _checkBuffering();
+    });
+  }
+
+  void _checkBuffering() {
+    final r = room;
+    if (r == null) return;
+    final expected = expectedPosition(r, _now);
+    final local = localPosition?.call();
+    if (local == null) return;
+    if (expected - local > const Duration(seconds: 5)) {
+      if (_bufferingSince == null) _bufferingSince = DateTime.now();
+      if (_bufferingSince != null &&
+          _bufferingSince!.difference(DateTime.now()) >
+              const Duration(seconds: 10) &&
+          _bufferingPeerName == null) {
+        _bufferingPeerName = _meName;
+        _writeHost(playing: false, extra: {'bufferingPeer': _bufferingPeerName});
+      }
+    } else {
+      _bufferingSince = null;
+      if (_bufferingPeerName != null) {
+        _bufferingPeerName = null;
+        _writeHost(extra: {'bufferingPeer': null});
+        _writeHost(playing: true);
+      }
+    }
+  }
 
   // Every device gets its own Watch Party id. Never use the account id here:
   // host and viewer are often signed in to the SAME account (or different
