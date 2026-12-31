@@ -10,7 +10,7 @@ import '../model/room_state.dart';
 import '../watch_room_service.dart';
 import '../watch_together_controller.dart';
 import 'room_panel.dart';
-import 'chat_pop_sound.dart';
+import '../chat_pop_sound.dart';
 import '../../../l10n/l10n.dart';
 
 /// App-wide party bar that overlays the top of every screen when a Watch Party
