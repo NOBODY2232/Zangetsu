@@ -284,13 +284,12 @@ class _SideFab extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      customBorder: const CircleBorder(),
       child: Container(
         width: 44,
         height: 44,
         decoration: BoxDecoration(
           color: Colors.black87.withValues(alpha: 0.85),
-          shape: const CircleBorder(),
+          shape: BoxShape.circle,
           boxShadow: const [
             BoxShadow(color: Colors.black54, blurRadius: 12, offset: Offset.zero),
           ],
