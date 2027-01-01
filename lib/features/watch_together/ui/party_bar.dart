@@ -101,6 +101,7 @@ class _PartyBarState extends State<PartyBar> {
         final diag = sl<WatchRoomService>().diag;
 
         return Stack(
+          fit: StackFit.expand,
           children: [
             Material(
               color: Colors.black87,
@@ -150,9 +151,64 @@ class _PartyBarState extends State<PartyBar> {
               ),
             ),
             if (_toast != null) _ChatToast(msg: _toast!),
+            // Compact side icon (left edge, a little up from center). Tap
+            // opens a popover with the party options.
+            Positioned(
+              left: 12,
+              top: 300,
+              child: _SideFab(onTap: _openSideMenu),
+            ),
           ],
         );
       },
+    );
+  }
+
+  void _openSideMenu() {
+    final ctx = rootNavigatorKey.currentState?.overlay?.context;
+    if (ctx == null) return;
+    final controller = sl<WatchTogetherController>();
+    final room = controller.room;
+    showModalBottomSheet<void>(
+      context: ctx,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.people),
+                title: Text('Kitne watching: ${controller.participants.length}'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.link),
+                title: const Text('Invite'),
+                onTap: () async {
+                  if (room != null) await _copyInvite(room.code);
+                  Navigator.of(context).pop();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.chat_bubble_outline),
+                title: const Text('Chat'),
+                onTap: () {
+                  _openSheet(showRoomChatSheet);
+                  Navigator.of(context).pop();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.exit_to_app),
+                title: const Text('Leave'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  sl<WatchTogetherController>().leave();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -213,6 +269,34 @@ class _ChatToast extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SideFab extends StatelessWidget {
+  const _SideFab({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      customBorder: const CircleBorder(),
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: Colors.black87.withValues(alpha: 0.85),
+          shape: const CircleBorder(),
+          boxShadow: const [
+            BoxShadow(color: Colors.black54, blurRadius: 12, offset: Offset.zero),
+          ],
+        ),
+        child: const Center(
+          child: Icon(Icons.people, color: Colors.white70, size: 22),
         ),
       ),
     );
