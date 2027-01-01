@@ -1181,16 +1181,8 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
                         ),
                       ),
                     if (WatchTogetherController.isEnabled)
-                      const Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        child: SafeArea(
-                          child: Align(
-                            alignment: Alignment.topCenter,
-                            child: PartyBar(),
-                          ),
-                        ),
+                      const Positioned.fill(
+                        child: PartyBar(),
                       ),
                   ],
                 )

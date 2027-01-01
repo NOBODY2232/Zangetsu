@@ -118,7 +118,7 @@ class WatchTogetherController extends ChangeNotifier {
     if (expected - local > const Duration(seconds: 5)) {
       if (_bufferingSince == null) _bufferingSince = DateTime.now();
       if (_bufferingSince != null &&
-          _bufferingSince!.difference(DateTime.now()) >
+          DateTime.now().difference(_bufferingSince!) >
               const Duration(seconds: 10) &&
           _bufferingPeerName == null) {
         _bufferingPeerName = _meName;
@@ -167,6 +167,9 @@ class WatchTogetherController extends ChangeNotifier {
     room = created;
     role = RoomRole.host;
     _lastEpisodeId = created.episodeId;
+    // Show the party bar immediately — don't wait for presence/message
+    // round-trips in _enter (which can be slow or fail on flaky networks).
+    notifyListeners();
     await _enter(created.code);
   }
 

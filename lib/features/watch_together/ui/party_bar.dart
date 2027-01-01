@@ -101,51 +101,58 @@ class _PartyBarState extends State<PartyBar> {
         final diag = sl<WatchRoomService>().diag;
 
         return Stack(
-          fit: StackFit.expand,
           children: [
-            Material(
-              color: Colors.black87,
-              child: InkWell(
-                onTap: () => _openSheet(showRoomParticipantsSheet),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.people, color: Colors.white70, size: 16),
-                      const SizedBox(width: 6),
-                      // Flexible so the status text ELLIPSIZES instead of pushing the
-                      // action buttons off the right edge in portrait (which hid the
-                      // Leave button). The buttons keep a fixed, always-visible slot.
-                      Expanded(
-                        child: Text(
-                          '$roleLabel · $code · $count watching · $modeLabel · $diag',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: SafeArea(
+                bottom: false,
+                child: Material(
+                  color: Colors.black87,
+                  child: InkWell(
+                    onTap: () => _openSheet(showRoomParticipantsSheet),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.people, color: Colors.white70, size: 16),
+                          const SizedBox(width: 6),
+                          // Flexible so the status text ELLIPSIZES instead of pushing the
+                          // action buttons off the right edge in portrait (which hid the
+                          // Leave button). The buttons keep a fixed, always-visible slot.
+                          Expanded(
+                            child: Text(
+                              '$roleLabel · $code · $count watching · $modeLabel · $diag',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
                           ),
-                        ),
+                          const SizedBox(width: 6),
+                          _BarButton(
+                            icon: Icons.link,
+                            label: context.l10n.invite,
+                            onTap: () => _copyInvite(code),
+                          ),
+                          _BarButton(
+                            icon: Icons.chat_bubble_outline,
+                            label: context.l10n.chat,
+                            onTap: () => _openSheet(showRoomChatSheet),
+                          ),
+                          _BarButton(
+                            icon: Icons.exit_to_app,
+                            label: context.l10n.leave,
+                            onTap: () => sl<WatchTogetherController>().leave(),
+                            color: Colors.redAccent,
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 6),
-                      _BarButton(
-                        icon: Icons.link,
-                        label: context.l10n.invite,
-                        onTap: () => _copyInvite(code),
-                      ),
-                      _BarButton(
-                        icon: Icons.chat_bubble_outline,
-                        label: context.l10n.chat,
-                        onTap: () => _openSheet(showRoomChatSheet),
-                      ),
-                      _BarButton(
-                        icon: Icons.exit_to_app,
-                        label: context.l10n.leave,
-                        onTap: () => sl<WatchTogetherController>().leave(),
-                        color: Colors.redAccent,
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -155,7 +162,7 @@ class _PartyBarState extends State<PartyBar> {
             // opens a popover with the party options.
             Positioned(
               left: 12,
-              top: 300,
+              top: 300 + MediaQuery.paddingOf(context).top,
               child: _SideFab(onTap: _openSideMenu),
             ),
           ],
@@ -242,7 +249,7 @@ class _ChatToast extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Positioned(
-      top: 44,
+      top: 44 + MediaQuery.paddingOf(context).top,
       left: 0,
       right: 0,
       child: Container(
