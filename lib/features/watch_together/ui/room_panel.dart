@@ -341,12 +341,36 @@ class _RoomChatSheet extends StatefulWidget {
 class _RoomChatSheetState extends State<_RoomChatSheet> {
   final _textCtrl = TextEditingController();
   final _scrollCtrl = ScrollController();
+  int _lastCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastCount = widget.controller.messages.length;
+    widget.controller.addListener(_onControllerChanged);
+    // Open on the latest message (WhatsApp style), not at the very top.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToLatest());
+  }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
     _textCtrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();
+  }
+
+  void _onControllerChanged() {
+    final n = widget.controller.messages.length;
+    if (n != _lastCount) {
+      _lastCount = n;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToLatest());
+    }
+  }
+
+  void _jumpToLatest() {
+    if (!mounted || !_scrollCtrl.hasClients) return;
+    _scrollCtrl.jumpTo(_scrollCtrl.position.maxScrollExtent);
   }
 
   void _send() {
@@ -354,15 +378,7 @@ class _RoomChatSheetState extends State<_RoomChatSheet> {
     if (text.isEmpty) return;
     widget.controller.sendChat(text);
     _textCtrl.clear();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollCtrl.hasClients) {
-        _scrollCtrl.animateTo(
-          _scrollCtrl.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-        );
-      }
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToLatest());
   }
 
   @override
@@ -510,12 +526,35 @@ class RoomChatPanel extends StatefulWidget {
 class _RoomChatPanelState extends State<RoomChatPanel> {
   final _textCtrl = TextEditingController();
   final _scrollCtrl = ScrollController();
+  int _lastCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastCount = widget.controller.messages.length;
+    widget.controller.addListener(_onControllerChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToLatest());
+  }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
     _textCtrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();
+  }
+
+  void _onControllerChanged() {
+    final n = widget.controller.messages.length;
+    if (n != _lastCount) {
+      _lastCount = n;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToLatest());
+    }
+  }
+
+  void _jumpToLatest() {
+    if (!mounted || !_scrollCtrl.hasClients) return;
+    _scrollCtrl.jumpTo(_scrollCtrl.position.maxScrollExtent);
   }
 
   void _send() {
@@ -524,15 +563,7 @@ class _RoomChatPanelState extends State<RoomChatPanel> {
     widget.controller.sendChat(text);
     _textCtrl.clear();
     // Scroll to the bottom after sending.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollCtrl.hasClients) {
-        _scrollCtrl.animateTo(
-          _scrollCtrl.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-        );
-      }
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToLatest());
   }
 
   @override

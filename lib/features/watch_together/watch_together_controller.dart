@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../auth/auth_cubit.dart';
 import '../../core/di/injector.dart';
 import '../../core/ui/global_messenger.dart';
+import 'chat_pop_sound.dart';
 import 'model/room_state.dart';
 import 'sync_math.dart';
 import 'ui/party_player_route.dart';
@@ -71,6 +72,7 @@ class WatchTogetherController extends ChangeNotifier {
     _bufferingCheck = null;
     _bufferingSince = null;
     _bufferingPeerName = null;
+    _lastBufferingPeer = null;
     if (isHost && room != null) _writeHost(extra: {'mode': 'lobby'});
   }
 
@@ -97,6 +99,17 @@ class WatchTogetherController extends ChangeNotifier {
   DateTime? _bufferingSince;
   String? _bufferingPeerName;
 
+  // Host-side buffering mirror: the last bufferingPeer value we applied to the
+  // local player, so we pause/resume the host exactly once per incident.
+  String? _lastBufferingPeer;
+
+  // Join/leave sound tracking: participants seen on the previous refresh.
+  Set<String> _knownParticipantIds = <String>{};
+  bool _participantsSeeded = false;
+
+  // Remote "host left" ending must only run once.
+  bool _endingHandled = false;
+
   String get _meName {
     final n = sl<AuthCubit>().state.user?.name ?? '';
     return n.trim().isNotEmpty ? n.trim() : 'this device';
@@ -112,6 +125,13 @@ class WatchTogetherController extends ChangeNotifier {
   void _checkBuffering() {
     final r = room;
     if (r == null) return;
+    // Only look for a NEW network issue while the room is actually playing.
+    // Once flagged (room paused at our anchor) we keep checking so we can
+    // detect recovery and resume everyone together.
+    if (!r.playing && _bufferingPeerName == null) {
+      _bufferingSince = null;
+      return;
+    }
     final expected = expectedPosition(r, _now);
     final local = localPosition?.call();
     if (local == null) return;
@@ -122,7 +142,13 @@ class WatchTogetherController extends ChangeNotifier {
               const Duration(seconds: 10) &&
           _bufferingPeerName == null) {
         _bufferingPeerName = _meName;
-        _writeHost(playing: false, extra: {'bufferingPeer': _bufferingPeerName});
+        // Anchor the pause on the host's expected position (not the stale
+        // room.positionMs) so every device freezes at the same spot.
+        _writeHost(
+          playing: false,
+          positionMs: expected.inMilliseconds,
+          extra: {'bufferingPeer': _bufferingPeerName},
+        );
       }
     } else {
       _bufferingSince = null;
@@ -252,12 +278,38 @@ class WatchTogetherController extends ChangeNotifier {
   }
 
   Future<void> _refreshParticipants(String code) async {
-    participants = await _svc.listParticipants(code);
+    final next = await _svc.listParticipants(code);
+    final nextIds = next.map((p) => p.userId).toSet();
+    if (_participantsSeeded) {
+      var someoneJoined = false;
+      var someoneLeft = false;
+      for (final id in nextIds) {
+        if (id != _uid && !_knownParticipantIds.contains(id)) {
+          someoneJoined = true;
+        }
+      }
+      for (final id in _knownParticipantIds) {
+        if (id != _uid && !nextIds.contains(id)) {
+          someoneLeft = true;
+        }
+      }
+      if (someoneJoined) unawaited(playJoinSound());
+      if (someoneLeft) unawaited(playLeaveSound());
+    }
+    _knownParticipantIds = nextIds;
+    _participantsSeeded = true;
+    participants = next;
     _maybePromoteSelf(); // crash-failover check — driven by presence ticks now
     notifyListeners();
   }
 
   void _onRoom(RoomState r) {
+    // The host ended the party (host pressed Leave): stop playback, show the
+    // 5s notice and send everyone back to the Zangetsu home screen.
+    if (r.status == 'ended') {
+      unawaited(_handleRemoteEnded());
+      return;
+    }
     final wasHost = isHost;
     room = r;
     // Host handoff: this client just became the named host.
@@ -278,6 +330,22 @@ class WatchTogetherController extends ChangeNotifier {
     if (!isHost) {
       _applyRoom(r);
       _followHost(r);
+    } else {
+      // The host's own player must also freeze while a peer is flagged with a
+      // network issue, and resume together once that peer recovers.
+      if (r.bufferingPeer != null) {
+        if (_lastBufferingPeer != r.bufferingPeer) {
+          _lastBufferingPeer = r.bufferingPeer;
+          final expected = expectedPosition(r, _now);
+          onApplyRemote?.call(false, expected, r.rate);
+        }
+      } else if (_lastBufferingPeer != null) {
+        _lastBufferingPeer = null;
+        if (r.playing) {
+          final expected = expectedPosition(r, _now);
+          onApplyRemote?.call(true, expected, r.rate);
+        }
+      }
     }
     notifyListeners();
   }
@@ -441,33 +509,90 @@ class WatchTogetherController extends ChangeNotifier {
 
   Future<void> leave() async {
     final code = room?.code;
-    if (code != null && isHost) {
-      final successor = electSuccessor(participants, leavingHostId: _uid, nowMs: _now);
-      final r = room;
-      if (successor != null && r != null) {
-        final updated = r.copyWith(hostId: successor);
-        await _svc.updateRoom(code, {
-          'content': updated.toMap(),
-          'host_key': successor,
-        });
-      } else {
-        final updated = r?.copyWith(status: 'ended');
-        await _svc.updateRoom(code, {
-          if (updated != null) 'content': updated.toMap(),
-          'status': 'ended',
-        });
-      }
+    if (code == null) {
+      _teardown();
+      return;
     }
+    if (isHost) {
+      // Host leaving ENDS the party for everyone: publish ended state, pause
+      // our own player, show the 5s notice, then send everyone home.
+      _endingHandled = true; // ignore our own echoed 'ended' state
+      try {
+        onApplyRemote?.call(false, localPosition?.call() ?? Duration.zero, 1.0);
+      } catch (_) {}
+      final r = room;
+      final updated = r?.copyWith(status: 'ended', playing: false);
+      await _svc.updateRoom(code, {
+        if (updated != null) 'content': updated.toMap(),
+        'status': 'ended',
+        'host_playing': false,
+      });
+      // Give the broker a moment to deliver the retained ended state before
+      // closing our channel/subscriptions.
+      await Future.delayed(const Duration(milliseconds: 250));
+      await _endWithNotice('Host left the party');
+      return;
+    }
+    // Viewer leaving only removes themselves; the party continues.
+    try {
+      onApplyRemote?.call(false, localPosition?.call() ?? Duration.zero, 1.0);
+    } catch (_) {}
+    _teardown();
+    await _svc.removeParticipant(code, _uid);
+    _svc.closeChannel(code);
+    rootNavigatorKey.currentState?.popUntil((route) => route.isFirst);
+  }
+
+  /// The host ended the party while we were still in it.
+  Future<void> _handleRemoteEnded() async {
+    if (_endingHandled) return;
+    _endingHandled = true;
+    await _endWithNotice('Host left the party');
+  }
+
+  /// Stops our playback, shows a full-screen notice for 5 seconds, tears the
+  /// party down locally and returns to the Zangetsu home screen.
+  Future<void> _endWithNotice(String text) async {
+    final code = room?.code;
+    try {
+      onApplyRemote?.call(false, localPosition?.call() ?? Duration.zero, 1.0);
+    } catch (_) {}
+    final overlay = rootNavigatorKey.currentState?.overlay;
+    OverlayEntry? entry;
+    if (overlay != null) {
+      entry = OverlayEntry(
+        builder: (_) => Material(
+          color: Colors.black87,
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.group_off_rounded,
+                    color: Colors.white70, size: 44),
+                const SizedBox(height: 12),
+                Text(
+                  text,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      overlay.insert(entry);
+    }
+    _teardown();
     if (code != null) {
       await _svc.removeParticipant(code, _uid);
       _svc.closeChannel(code);
     }
-    if (_viewerPlayerUp) {
-      rootNavigatorKey.currentState?.pop();
-      _viewerPlayerUp = false;
-      _viewerStageKey = null;
-    }
-    _teardown();
+    await Future.delayed(const Duration(seconds: 5));
+    if (entry != null && entry.mounted) entry.remove();
+    rootNavigatorKey.currentState?.popUntil((route) => route.isFirst);
   }
 
   void _teardown() {
@@ -475,6 +600,14 @@ class WatchTogetherController extends ChangeNotifier {
     _roomSub = _partSub = _msgSub = null;
     _hostBeat?.cancel();
     _hostBeat = null;
+    _bufferingCheck?.cancel();
+    _bufferingCheck = null;
+    _bufferingSince = null;
+    _bufferingPeerName = null;
+    _lastBufferingPeer = null;
+    _knownParticipantIds = <String>{};
+    _participantsSeeded = false;
+    _endingHandled = false;
     room = null; role = RoomRole.none; participants = const []; messages = const [];
     _joinedAt = null; _wantsControl = false;
     _viewerStageKey = null; _viewerPlayerUp = false;
